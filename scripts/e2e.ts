@@ -1,16 +1,18 @@
 /**
  * End-to-end check against the deployed Supavid project, as a browser visitor would do it:
  *   anonymous sign-in -> generate-video -> wait until ready (webhook, then sync-video) -> public URL.
- * Also checks the too-short prompt, the per-visitor quota, sync-video and likes.
+ * Also checks the too-short prompt, the prompt gate, the per-visitor quota, sync-video and likes.
  *
  * It starts ONE real generation (real provider cost). The quota check costs nothing: the visitor's
- * second slot is filled with a placeholder row for a moment instead of a second generation.
+ * remaining slots are filled with placeholder rows for a moment instead of more generations.
  *
- * Run: . scripts/ops-env.sh && npx --yes tsx scripts/e2e.ts
+ * Run:  . scripts/ops-env.sh && npx --yes tsx scripts/e2e.ts
+ * Free: . scripts/ops-env.sh && npx --yes tsx scripts/e2e.ts --free   (skips the real generation)
  */
 import { readFileSync } from "node:fs";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
+const FREE = process.argv.includes("--free");
 const PROMPT =
   "A tiny astronaut waters a glowing plant on the windowsill of a space station, Earth turning slowly outside.";
 const PRESET = "claymation-mini-story";
@@ -56,46 +58,8 @@ function check(label: string, ok: boolean, detail = "") {
   console.log(`${ok ? "PASS" : "FAIL"}  ${label}${detail ? `  (${detail})` : ""}`);
 }
 
-async function main() {
-  const url = fromEnvLocal("NEXT_PUBLIC_SUPABASE_URL");
-  const publishableKey = fromEnvLocal("NEXT_PUBLIC_SUPABASE_ANON_KEY");
-  const visitor = createClient(url, publishableKey, { auth: { persistSession: false } });
-  const service = createClient(url, requireEnv("SUPABASE_SERVICE_ROLE_KEY"), {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-
-  // 1. Anonymous session ------------------------------------------------------
-  const { data: auth, error: authError } = await visitor.auth.signInAnonymously();
-  if (authError || !auth.user) throw new Error(`anonymous sign-in failed: ${authError?.message}`);
-  const userId = auth.user.id;
-  check("anonymous sign-in", auth.user.is_anonymous === true, `visitor ${userId}`);
-
-  // 2. No session -> unauthorized ------------------------------------------------
-  const noSession = await fetch(`${url}/functions/v1/generate-video`, {
-    method: "POST",
-    headers: { apikey: publishableKey, "Content-Type": "application/json" },
-    body: JSON.stringify({ prompt: PROMPT }),
-  });
-  await noSession.body?.cancel();
-  check("no session is rejected", noSession.status === 401, `HTTP ${noSession.status}`);
-
-  // 3. Too-short prompt -------------------------------------------------------------
-  const short = await visitor.functions.invoke("generate-video", { body: { prompt: "hi" } });
-  const shortFailure = await failureOf(short.error);
-  check(
-    "too-short prompt -> invalid_prompt",
-    shortFailure.code === "invalid_prompt",
-    `HTTP ${shortFailure.status} code=${shortFailure.code}`
-  );
-
-  const quotaBefore = await visitor.rpc("quota_status");
-  check(
-    "quota_status before",
-    quotaBefore.data?.used === 0 && typeof quotaBefore.data?.limit === "number",
-    JSON.stringify(quotaBefore.data ?? quotaBefore.error?.message)
-  );
-
-  // 4. One real generation --------------------------------------------------------
+/** One paid generation, followed to the end, then sync-video and likes on the result. */
+async function realGeneration(visitor: SupabaseClient, service: SupabaseClient, url: string) {
   const startedAt = Date.now();
   const generated = await visitor.functions.invoke("generate-video", {
     body: { prompt: PROMPT, presetSlug: PRESET, remixOf: null, creatorName: "first-light" },
@@ -159,7 +123,6 @@ async function main() {
   const { data: costRow } = await service.from("videos").select("cost_usd,fal_endpoint").eq("id", video.id).single();
   console.log(`      cost: $${Number(costRow?.cost_usd ?? 0).toFixed(2)} (${costRow?.fal_endpoint})`);
 
-  // 5. sync-video and likes ---------------------------------------------------------
   const synced = await visitor.functions.invoke("sync-video", { body: { id: video.id } });
   check("sync-video returns the row", synced.data?.video?.id === video.id, `status=${synced.data?.video?.status}`);
 
@@ -170,26 +133,88 @@ async function main() {
     like.data?.liked === true && like.data?.likes === 1 && unlike.data?.liked === false && unlike.data?.likes === 0,
     `${JSON.stringify(like.data ?? like.error?.message)} then ${JSON.stringify(unlike.data ?? unlike.error?.message)}`
   );
+}
 
-  // 6. Quota: the visitor's limit is reached without paying for another video ---------
+async function main() {
+  const url = fromEnvLocal("NEXT_PUBLIC_SUPABASE_URL");
+  const publishableKey = fromEnvLocal("NEXT_PUBLIC_SUPABASE_ANON_KEY");
+  const visitor = createClient(url, publishableKey, { auth: { persistSession: false } });
+  const service = createClient(url, requireEnv("SUPABASE_SERVICE_ROLE_KEY"), {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  // 1. Anonymous session ------------------------------------------------------
+  const { data: auth, error: authError } = await visitor.auth.signInAnonymously();
+  if (authError || !auth.user) throw new Error(`anonymous sign-in failed: ${authError?.message}`);
+  const userId = auth.user.id;
+  check("anonymous sign-in", auth.user.is_anonymous === true, `visitor ${userId}`);
+
+  // 2. No session -> unauthorized ------------------------------------------------
+  const noSession = await fetch(`${url}/functions/v1/generate-video`, {
+    method: "POST",
+    headers: { apikey: publishableKey, "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt: PROMPT }),
+  });
+  await noSession.body?.cancel();
+  check("no session is rejected", noSession.status === 401, `HTTP ${noSession.status}`);
+
+  // 3. Prompts that must be refused before anything is reserved --------------------
+  const short = await visitor.functions.invoke("generate-video", { body: { prompt: "hi" } });
+  const shortFailure = await failureOf(short.error);
+  check(
+    "too-short prompt -> invalid_prompt",
+    shortFailure.code === "invalid_prompt",
+    `HTTP ${shortFailure.status} code=${shortFailure.code}`
+  );
+
+  const gated = await visitor.functions.invoke("generate-video", {
+    body: { prompt: "A naked couple dancing in a hotel room, cinematic." },
+  });
+  const gatedFailure = await failureOf(gated.error);
+  check(
+    "explicit prompt -> invalid_prompt",
+    gatedFailure.code === "invalid_prompt" && !gated.data?.video,
+    `HTTP ${gatedFailure.status} code=${gatedFailure.code}`
+  );
+
+  const quotaBefore = await visitor.rpc("quota_status");
+  check(
+    "quota_status before",
+    quotaBefore.data?.used === 0 && typeof quotaBefore.data?.limit === "number",
+    JSON.stringify(quotaBefore.data ?? quotaBefore.error?.message)
+  );
+
+  // 4. One real generation --------------------------------------------------------
+  if (FREE) console.log("SKIP  real generation (--free)");
+  else await realGeneration(visitor, service, url);
+
+  // 5. Quota: the visitor's limit is reached without paying for another video ---------
   const quotaNow = await visitor.rpc("quota_status");
   const limit = Number(quotaNow.data?.limit ?? 0);
   const missing = Math.max(limit - Number(quotaNow.data?.used ?? 0), 0);
   const fillers: string[] = [];
-  for (let i = 0; i < missing; i++) {
-    const { data: filler, error } = await service
-      .from("videos")
-      .insert({ owner_id: userId, creator_name: "quota-check", prompt: "quota check placeholder", status: "generating" })
-      .select("id")
-      .single();
-    if (error || !filler) throw new Error(`could not insert the placeholder: ${error?.message}`);
-    fillers.push(filler.id as string);
-  }
   try {
+    for (let i = 0; i < missing; i++) {
+      // Hidden, so the placeholder never shows in the public gallery.
+      const { data: filler, error } = await service
+        .from("videos")
+        .insert({
+          owner_id: userId,
+          creator_name: "quota-check",
+          prompt: "quota check placeholder",
+          status: "generating",
+          hidden: true,
+        })
+        .select("id")
+        .single();
+      if (error || !filler) throw new Error(`could not insert the placeholder: ${error?.message}`);
+      fillers.push(filler.id as string);
+    }
     const full = await visitor.rpc("quota_status");
     if (full.data?.used !== limit) {
       check("quota is full before the extra request", false, JSON.stringify(full.data));
     } else {
+      // A clean prompt here: reaching the quota answer also proves it passed the prompt gate.
       const extra = await visitor.functions.invoke("generate-video", { body: { prompt: PROMPT } });
       const f = await failureOf(extra.error);
       check(
