@@ -1,0 +1,11 @@
+# Supavid — Edge Function settings read by `supabase functions deploy`.
+
+[functions.generate-video]
+verify_jwt = true
+
+[functions.sync-video]
+verify_jwt = true
+
+# Called by the video provider, which has no JWT. Guarded by the shared secret in the query string.
+[functions.fal-webhook]
+verify_jwt = false
