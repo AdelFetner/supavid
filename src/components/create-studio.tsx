@@ -12,6 +12,8 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
+import { ShareButton } from "@/components/supavid/share-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MediaPlaceholder, SafeImg } from "@/components/ui/media-placeholder";
@@ -414,6 +416,28 @@ function LiveStage({
                 ? "Generation failed."
                 : ""}
       </p>
+      {url && video ? <ReadyShare videoId={video.id} prompt={video.prompt} /> : null}
+    </div>
+  );
+}
+
+/** Once a video is ready: a share button and a QR code to its page, to pass around the room. */
+function ReadyShare({ videoId, prompt }: { videoId: string; prompt: string }) {
+  // Only rendered after a client-side generation finishes, so window is always defined here.
+  const origin = typeof window === "undefined" ? "" : window.location.origin;
+  return (
+    <div className="mx-auto flex w-full max-w-[300px] items-center gap-4 rounded-xl border border-border-subtle bg-surface-subtle p-3">
+      {origin ? (
+        <div className="shrink-0 rounded-md bg-white p-1.5">
+          <QRCodeSVG value={`${origin}/v/${videoId}`} size={84} marginSize={0} aria-label="QR code to this video" />
+        </div>
+      ) : null}
+      <div className="flex min-w-0 flex-col items-start gap-2">
+        <p className="text-xs leading-snug text-muted-foreground">
+          Scan to watch it on your phone, or send the link.
+        </p>
+        <ShareButton videoId={videoId} prompt={prompt} size="default" className="border border-border-subtle" />
+      </div>
     </div>
   );
 }

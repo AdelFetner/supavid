@@ -77,7 +77,7 @@ export function ShareButton({
         onClick={() => void onShare()}
         aria-label={state === "idle" ? "Share this video" : label}
         className={cn(
-          "gap-1.5 px-2 pointer-coarse:h-10",
+          "gap-1.5 px-2 max-sm:h-11 pointer-coarse:h-11",
           state === "copied" && "text-primary-soft hover:text-primary-soft",
           className
         )}

@@ -2,6 +2,7 @@ import { CommunityGallery } from "@/components/community-gallery";
 import { CreateStudio } from "@/components/create-studio";
 import { HeroVideoStage } from "@/components/hero-video-stage";
 import { PresetRowsGallery } from "@/components/preset-rows-gallery";
+import { BuiltOnSupabase } from "@/components/supavid/built-on-supabase";
 import { SiteHeader } from "@/components/site-header";
 import { TRENDING_PRESETS } from "@/lib/data/presets";
 
@@ -22,6 +23,12 @@ export default function HomePage() {
       <main className="flex-1">
         <section className={`${WRAP} pt-8 pb-12 lg:pt-12 lg:pb-14`}>
           <HeroVideoStage presets={TRENDING_PRESETS} />
+        </section>
+
+        <section aria-label="Built on Supabase" className="border-t border-border-subtle py-8">
+          <div className={WRAP}>
+            <BuiltOnSupabase />
+          </div>
         </section>
 
         <section

@@ -39,7 +39,7 @@ export function VideoActions({
         aria-label={`${liked ? "Unlike" : "Like"} this video, ${likeCountLabel(likes)}`}
         onClick={onLike}
         className={cn(
-          "gap-1.5 px-2 pointer-coarse:h-10",
+          "gap-1.5 px-2 max-sm:h-11 pointer-coarse:h-11",
           liked && "text-primary-soft hover:text-primary-soft"
         )}
       >
@@ -53,7 +53,7 @@ export function VideoActions({
         <span className="font-mono text-xs tabular-nums">{likes}</span>
       </Button>
       <Button type="button" variant="ghost" size={size} onClick={onRemix}
-        className="gap-1.5 px-2 pointer-coarse:h-10"
+        className="gap-1.5 px-2 max-sm:h-11 pointer-coarse:h-11"
       >
         <Shuffle aria-hidden="true" />
         Remix
