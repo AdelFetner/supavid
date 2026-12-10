@@ -1,0 +1,9 @@
+/public/showcase
+/public/demo
+.env*
+!.env.example
+/supabase
+/scripts
+/docs
+.next
+node_modules
