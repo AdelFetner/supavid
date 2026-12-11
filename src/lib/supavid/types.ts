@@ -42,7 +42,13 @@ export interface GenerateRequest {
   presetSlug?: string | null;
   remixOf?: string | null;
   creatorName?: string | null;
+  /** Whole seconds, DURATION_MIN to DURATION_MAX. */
+  durationSec?: number;
 }
+
+export const DURATION_MIN = 4;
+export const DURATION_MAX = 15;
+export const DURATION_DEFAULT = 8;
 
 export interface Quota {
   used: number;

@@ -32,6 +32,33 @@ export function falConfig(): FalConfig {
   };
 }
 
+export const DURATION_MIN = 4;
+export const DURATION_MAX = 15;
+const VEO_DURATIONS = [4, 6, 8];
+
+/**
+ * The visitor picks any whole length from 4 to 15 s. Veo 3.1 Lite renders 4, 6 and 8 s;
+ * every other length goes to Kling 3.0, which takes any length up to 15 s.
+ * With no length given, the secrets decide (the original behaviour).
+ */
+export function configForDuration(requested: unknown): FalConfig {
+  const base = falConfig();
+  const n = typeof requested === "number" ? Math.round(requested) : NaN;
+  if (!Number.isFinite(n)) return base;
+  const durationSec = Math.min(DURATION_MAX, Math.max(DURATION_MIN, n));
+  if (VEO_DURATIONS.includes(durationSec) && base.endpoint.includes("veo")) {
+    return { ...base, durationSec };
+  }
+  return {
+    ...base,
+    endpoint: env("FAL_LONG_ENDPOINT", "fal-ai/kling-video/v3/standard/text-to-video"),
+    label: env("FAL_LONG_LABEL", "Kling 3.0"),
+    pricePerSec: Number(env("FAL_LONG_PRICE_PER_SEC", "0.14")) || 0.14,
+    durationSec,
+    extra: {},
+  };
+}
+
 export function costOf(config: FalConfig): number {
   return Math.round(config.durationSec * config.pricePerSec * 10_000) / 10_000;
 }
@@ -46,6 +73,13 @@ export function buildInput(config: FalConfig, prompt: string): Record<string, un
       aspect_ratio: "9:16",
       duration: `${config.durationSec}s`,
       resolution: config.resolution,
+      generate_audio: config.audio,
+    };
+  } else if (id.includes("kling")) {
+    input = {
+      prompt,
+      aspect_ratio: "9:16",
+      duration: String(config.durationSec),
       generate_audio: config.audio,
     };
   } else if (id.includes("wan")) {

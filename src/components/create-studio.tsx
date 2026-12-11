@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
+import { DurationPicker } from "@/components/supavid/duration-picker";
 import { ShareButton } from "@/components/supavid/share-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,6 +33,7 @@ import {
   PROMPT_MAX,
   PROMPT_MIN,
   type GenerateRequest,
+  DURATION_DEFAULT,
   type GenerateResponse,
   type PresetRow,
   type Quota,
@@ -449,6 +451,7 @@ function CreateStudioInner() {
   const [creatorName, setCreatorName] = useCreatorName();
 
   const [prompt, setPrompt] = useState("");
+  const [durationSec, setDurationSec] = useState(DURATION_DEFAULT);
   const [submitting, setSubmitting] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [quota, setQuota] = useState<Quota | null>(null);
@@ -588,6 +591,7 @@ function CreateStudioInner() {
         presetSlug: selectedSlug,
         remixOf: remix?.remixOf ?? null,
         creatorName: creatorName.trim() || null,
+        durationSec,
       };
       const { data, error } = await getSupabase().functions.invoke<GenerateResponse>(
         "generate-video",
@@ -691,6 +695,8 @@ function CreateStudioInner() {
               </span>
             </div>
           </div>
+
+          <DurationPicker value={durationSec} onChange={setDurationSec} disabled={busy} />
 
           <div className="flex flex-col gap-2 sm:max-w-sm">
             <label htmlFor={nameId} className="text-sm font-medium text-foreground">

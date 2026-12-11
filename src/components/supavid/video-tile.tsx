@@ -165,6 +165,11 @@ export function VideoTile({
               aria-hidden="true"
               className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#060709]/85 to-transparent"
             />
+            {video.duration_sec > 0 ? (
+              <span className={cn(PILL, "pointer-events-none absolute top-2 right-2 font-mono tabular-nums")}>
+                {video.duration_sec}s
+              </span>
+            ) : null}
             <span className="pointer-events-none absolute inset-x-2 bottom-2 flex items-end justify-between gap-2">
               {styleName ? <span className={cn(PILL, "truncate")}>{styleName}</span> : <span />}
               <span

@@ -1,9 +1,9 @@
 // POST /functions/v1/generate-video  (requires the visitor's session JWT)
-// Body: { prompt, presetSlug?, remixOf?, creatorName? }
+// Body: { prompt, presetSlug?, remixOf?, creatorName?, durationSec? (4-15) }
 // 200:  { video: VideoRow, quota: { used, limit } }
 // else: { error, code, quota? }
 import { admin, projectUrl, visitorId } from "../_shared/admin.ts";
-import { costOf, falConfig, submit } from "../_shared/fal.ts";
+import { configForDuration, costOf, submit } from "../_shared/fal.ts";
 import { env, failure, json, preflight, readJson, type ErrorCode } from "../_shared/http.ts";
 import { blockedReason } from "../_shared/moderation.ts";
 import { markFailed, publicRow, UUID } from "../_shared/videos.ts";
@@ -59,7 +59,7 @@ Deno.serve(async (req) => {
       stylePrompt = (preset?.style_prompt as string | undefined) ?? "";
     }
 
-    const config = falConfig();
+    const config = configForDuration(body?.durationSec);
     const cost = costOf(config);
 
     // Every limit is checked and the row reserved in one locked database step.
