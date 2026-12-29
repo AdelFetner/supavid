@@ -2,7 +2,7 @@
 
 Turn a prompt into a vertical short video, and watch what everyone else is making in a live community gallery.
 
-**One of 42 global finalists at [Supabase Builder Day](https://supabase.com/builderday/city/rosario/p/supavid)**, a 90-minute hackathon held in 14 cities. 2nd of 30 projects in Rosario, and the most voted one.
+**One of 42 global finalists at [Supabase Builder Day](https://supabase.com/builderday/city/rosario/p/supavid)**, a 90-minute hackathon held in 14 cities. The most voted project in Rosario.
 
 Try it: https://supavid.vercel.app
 
